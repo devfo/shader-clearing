@@ -22,10 +22,12 @@ jobs:
           New-ItemProperty $i -Name StateFlags0099 -Value 2 -PropertyType DWord -Force | Out-Null
           $f="$env:LOCALAPPDATA\D3DSCache\abc\x.bin"; New-Item -Force -ItemType File $f -Value ('x'*100000) | Out-Null
           Write-Host "session $((Get-Process -Id $PID).SessionId) interactive $([Environment]::UserInteractive)"
+          Add-Type -Namespace N -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,int[] r);'
           $p=Start-Process cleanmgr '/sagerun:99' -PassThru
-          foreach($n in 1..18){ Start-Sleep 10
+          foreach($n in 1..9){ Start-Sleep 10
             $c=Get-Process cleanmgr,dismhost -ErrorAction Ignore
             Write-Host "$($n*10)s exited=$($p.HasExited) file=$(Test-Path $f) :: $(($c|%{"$($_.Name)/$($_.Id) cpu=$([math]::Round($_.CPU,1)) title='$($_.MainWindowTitle)' threads=$($_.Threads.Count)"}) -join '; ')"
+            if($n -ge 2 -and $c){ $h=(Get-Process cleanmgr).MainWindowHandle; $r=[int[]]::new(4); [N.U]::GetWindowRect($h,$r)|Out-Null; Write-Host "window $r"; if($n -ge 5){ foreach($k in 1..20){[N.U]::SetCursorPos($r[0]+40+$k*5,$r[1]+60)|Out-Null; Start-Sleep -m 50} } else { foreach($k in 1..20){[N.U]::PostMessage($h,0,0,0)|Out-Null} } }
             if($p.HasExited -and -not $c){break} }
       - name: Run tests
         shell: pwsh
