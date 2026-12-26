@@ -24,32 +24,38 @@ function Set-Preset([string[]]$Ticked) {
         New-ItemProperty "$Presets\$name" -Name StateFlags0099 -Value ($name -in $Ticked ? 2 : 0) -PropertyType DWord -Force | Out-Null
     }
 }
-# "Temporary Files" removes old files from TEMP, which shows whether Disk Cleanup really ran.
-$old = "$env:TEMP\cleanup-marker.tmp"
-function Reset-Marker { New-Files $old; $f = Get-Item $old; $f.CreationTime = $f.LastWriteTime = $f.LastAccessTime = (Get-Date).AddDays(-60) }
+
+# A small program writes a real DirectX cache, because Disk Cleanup ignores made-up files.
+$vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+$maker = "$env:RUNNER_TEMP\make-directx-cache.exe"
+Push-Location $env:RUNNER_TEMP
+cmd /d /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /EHsc /Fe:`"$maker`" `"$PSScriptRoot\make-directx-cache.cpp`" d3d12.lib dxgi.lib"
+Pop-Location
+function New-Cache { & $maker; Check 'a real DirectX cache was made' ($LASTEXITCODE -eq 0 -and (Test-Cache)) }
+function Test-Cache { [bool](Get-ChildItem "$env:LOCALAPPDATA\D3DSCache" -Recurse -Force -File -Filter '12345678-*' -ErrorAction Ignore) }
 
 Write-Host 'Quiet run refuses a preset with other items'
 Set-Preset 'D3D Shader Cache', 'Temporary Files'
-Reset-Marker
+New-Cache
 $r = Invoke-Bat $Bat '/quiet'
 Check 'exit code 4' ($r.Code -eq 4)
 Check 'names the other item' ($r.Text -match '- Temporary Files')
-Check 'nothing was run' ((Test-Path $old) -and $r.Text -notmatch 'has finished')
+Check 'nothing was run' ((Test-Cache) -and $r.Text -notmatch 'has finished')
 
 Write-Host 'Normal run warns about other items and then runs them all'
 $r = Invoke-Bat $Bat '' 'xx'
 Check 'exit code 0' ($r.Code -eq 0)
 Check 'warns before the prompt' ($r.Text -match '(?s)- Temporary Files.*WARNING.*Press any key to start')
-Check 'Disk Cleanup really deleted something' (-not (Test-Path $old))
+Check 'the DirectX cache is really gone' (-not (Test-Cache))
 
 Write-Host 'A preset without the shader cache is refused'
 Set-Preset 'Temporary Files'
-Reset-Marker
+New-Cache
 $r = Invoke-Bat $Bat '/quiet'
 Check 'quiet: exit code 4' ($r.Code -eq 4)
 $r = Use-EmptyWindows { Invoke-Bat $Bat '/quiet' }
 Check 'no Disk Cleanup on the PC: exit code 5' ($r.Code -eq 5 -and $r.Text -match 'not available')
-Check 'nothing was run' (Test-Path $old)
+Check 'nothing was run' (Test-Cache)
 
 Write-Host 'With preset 99'
 Set-Preset 'D3D Shader Cache'
@@ -59,7 +65,9 @@ Check 'lists only the ticked item' ($r.Text -match "will clear these items:\r\n 
 Check 'no warning' ($r.Text -notmatch 'WARNING')
 Check 'says that Disk Cleanup has finished' ($r.Text -match 'Disk Cleanup has finished')
 Check 'Disk Cleanup is no longer running' (-not (Get-Process cleanmgr -ErrorAction Ignore))
+New-Cache
 $r = Invoke-Bat $Bat '/quiet'
+Check 'the DirectX cache is really gone' (-not (Test-Cache))
 Check 'quiet run returns 0 without prompts' ($r.Code -eq 0 -and $r.Text -notmatch 'Press')
 
 Write-Host 'Unknown argument'

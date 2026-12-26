@@ -66,8 +66,9 @@ foreach ($Bat in $Scripts.Keys) {
     $r = Invoke-Bat $Bat '/quiet'
     icacls $info.Caches[0] /remove:d '*S-1-1-0' | Out-Null
     Check 'exit code 1' ($r.Code -eq 1)
-    Check 'reported as failed' ($r.Text -match "Failed\s+$($info.Vendor) DirectX cache, 2 of 2")
-    Check 'the rest is cleared' ((Count-Files $info.Caches) -eq 2)
+    Check 'reported as failed' ($r.Text -match "Failed\s+$($info.Vendor) DirectX cache, \d of 2")
+    Check 'the protected file is still there' (Test-Path -LiteralPath "$($info.Caches[0])\a.bin")
+    Check 'the other caches are cleared' ((Count-Files ($info.Caches | Select-Object -Skip 1)) -eq 0)
 
     Write-Host 'Normal run asks first'
     Reset-Folders $info

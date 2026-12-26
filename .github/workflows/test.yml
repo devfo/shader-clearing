@@ -14,31 +14,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Diagnose real DirectX cache
-        shell: pwsh
-        run: |
-          @'
-          #include <windows.h>
-          #include <d3d12.h>
-          #include <dxgi1_6.h>
-          #include <stdio.h>
-          int main(){ IDXGIFactory4*f; IDXGIAdapter*a; ID3D12Device9*d; HRESULT h;
-          h=CreateDXGIFactory1(IID_PPV_ARGS(&f)); printf("factory %x\n",h); h=f->EnumWarpAdapter(IID_PPV_ARGS(&a)); printf("warp %x\n",h);
-          h=D3D12CreateDevice(a,D3D_FEATURE_LEVEL_11_0,IID_PPV_ARGS(&d)); printf("device9 %x\n",h); if(h) return 1;
-          D3D12_FEATURE_DATA_SHADER_CACHE c{}; d->CheckFeatureSupport(D3D12_FEATURE_SHADER_CACHE,&c,sizeof c); printf("support %x\n",c.SupportFlags);
-          D3D12_SHADER_CACHE_SESSION_DESC s{}; s.Identifier={0x12345678,1,2,{1,2,3,4,5,6,7,8}}; s.Mode=D3D12_SHADER_CACHE_MODE_DISK; s.MaximumValueFileSizeBytes=1<<24; s.Version=1;
-          ID3D12ShaderCacheSession*q; h=d->CreateShaderCacheSession(&s,IID_PPV_ARGS(&q)); printf("session %x\n",h); if(h) return 1;
-          static char v[100000]; for(int i=0;i<20;i++){ h=q->StoreValue(&i,4,v,sizeof v);} printf("store %x\n",h); q->Release(); d->Release(); return 0; }
-          '@ | Set-Content t.cpp
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
-          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /EHsc t.cpp d3d12.lib dxgi.lib && t.exe"
-          function Show { Get-ChildItem "$env:LOCALAPPDATA\D3DSCache" -Recurse -Force -File -ErrorAction Ignore | ForEach-Object { Write-Host "  CACHEFILE $($_.FullName) $($_.Length)" } }
-          Write-Host 'BEFORE'; Show
-          $k='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache'
-          New-ItemProperty $k -Name StateFlags0099 -Value 2 -PropertyType DWord -Force | Out-Null
-          $o = cmd /c '"Clean DirectX Shader with Disk-Cleanup.bat" /quiet'; Write-Host "code $LASTEXITCODE $o"
-          Write-Host 'AFTER'; Show
-          Remove-Item t.cpp,t.obj,t.exe -ErrorAction Ignore
       - name: Run tests
         shell: pwsh
         run: |
