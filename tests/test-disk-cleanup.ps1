@@ -15,14 +15,13 @@ Check 'exit code 4' ($r.Code -eq 4)
 Check 'explains the setup' ($r.Text -match 'without /quiet')
 
 Write-Host 'A preset with nothing ticked counts as missing'
-Get-ChildItem $Presets | Set-ItemProperty -Name StateFlags0099 -Value 0 -Type DWord
+Get-ChildItem $Presets | New-ItemProperty -Name StateFlags0099 -Value 0 -PropertyType DWord -Force | Out-Null
 $r = Invoke-Bat $Bat '/quiet'
 Check 'exit code 4' ($r.Code -eq 4)
 
 Write-Host 'With preset 99'
 $item = "$Presets\D3D Shader Cache"
-if (-not (Test-Path $item)) { New-Item $item | Out-Null }
-Set-ItemProperty $item StateFlags0099 2 -Type DWord
+New-ItemProperty $item -Name StateFlags0099 -Value 2 -PropertyType DWord -Force | Out-Null
 $r = Invoke-Bat $Bat '' 'xx'
 Check 'exit code 0' ($r.Code -eq 0)
 Check 'lists only the ticked item' ($r.Text -match "will clear these items:\r\n  - D3D Shader Cache\r\n\r\n")
