@@ -91,12 +91,12 @@ Check 'nothing deleted' ((Count-Left $Shaders) -eq 3 -and (Count-Cache) -eq 3)
 Write-Host 'Asks for the folder when Steam does not know it'
 $plain = "$Root\Manual ! & Co\steamapps\common\Counter-Strike Global Offensive"
 New-Files "$plain\game\csgo\shaders_a", "$plain\game\core\shaders_b"
-$r = Invoke-Bat $Bat '' "C:\Windows`r`n`"$plain\`"`r`nxNx"
+$r = Invoke-Bat $Bat '' "C:\Windows`r`n", "`"$plain\`"`r`n", 'xNx'
 Check 'rejects a wrong folder' ($r.Text -match 'not the CS2 folder')
 Check 'exit code 0' ($r.Code -eq 0)
 Check 'chosen folder is cleared' ((Count-Left "$plain\game\csgo\shaders_a", "$plain\game\core\shaders_b") -eq 0)
 Check 'other installation is untouched' ((Count-Left $Shaders) -eq 3)
-$r = Invoke-Bat $Bat '' "`r`nx"
+$r = Invoke-Bat $Bat '' "`r`n", 'x'
 Check 'Enter cancels with exit code 5' ($r.Code -eq 5 -and (Count-Left $Shaders) -eq 3)
 
 Write-Host 'Normal run lists the targets and asks first'
