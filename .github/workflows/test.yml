@@ -14,6 +14,19 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Diagnose Disk Cleanup
+        shell: pwsh
+        run: |
+          $i='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache'
+          Get-ItemProperty $i | Out-String | Write-Host
+          New-ItemProperty $i -Name StateFlags0099 -Value 2 -PropertyType DWord -Force | Out-Null
+          $f="$env:LOCALAPPDATA\D3DSCache\abc\x.bin"; New-Item -Force -ItemType File $f -Value ('x'*100000) | Out-Null
+          Write-Host "session $((Get-Process -Id $PID).SessionId) interactive $([Environment]::UserInteractive)"
+          $p=Start-Process cleanmgr '/sagerun:99' -PassThru
+          foreach($n in 1..18){ Start-Sleep 10
+            $c=Get-Process cleanmgr,dismhost -ErrorAction Ignore
+            Write-Host "$($n*10)s exited=$($p.HasExited) file=$(Test-Path $f) :: $(($c|%{"$($_.Name)/$($_.Id) cpu=$([math]::Round($_.CPU,1)) title='$($_.MainWindowTitle)' threads=$($_.Threads.Count)"}) -join '; ')"
+            if($p.HasExited -and -not $c){break} }
       - name: Run tests
         shell: pwsh
         run: |
