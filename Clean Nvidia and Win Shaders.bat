@@ -7,6 +7,7 @@ REM
 REM /quiet  no prompts, for use by other programs
 REM Exit codes: 0 finished, 1 something is left, 5 not started
 
+set "SYS=%SystemRoot%\System32"
 set "QUIET="
 set "RC=0"
 set "N_CLEARED=0"
@@ -87,6 +88,8 @@ call :count_files
 set "BEFORE=%COUNT%"
 if "%BEFORE%"=="0" goto report_missing
 del /f /q /a "%TARGET%\*" >nul 2>&1
+REM "for /d" skips hidden folders, so make them visible first.
+"%SYS%\attrib.exe" -h -s "%TARGET%\*" /d >nul 2>&1
 for /d %%D in ("%TARGET%\*") do rd /s /q "%%D" >nul 2>&1
 call :count_files
 if "%COUNT%"=="0" goto report_cleared

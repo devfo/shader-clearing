@@ -8,12 +8,12 @@ $Scripts = @{
     'Clean Nvidia and Win Shaders.bat' = @{
         Vendor = 'NVIDIA'
         Caches = "$Local\NVIDIA\DXCache", "$Root\LocalLow\NVIDIA\PerDriverVersion\DXCache", "$Local\NVIDIA\GLCache", "$Local\NVIDIA Corporation\NV_Cache", "$Local\D3DSCache"
-        Keep   = "$Local\NVIDIA\OtherFolder\settings.dat", "$Local\NVIDIA\file.txt", "$Root\LocalLow\NVIDIA\other.txt", "$Local\AMD\DxCache\a.bin", "$Local\Other\a.txt"
+        Keep   = "$Local\NVIDIA\OtherFolder\settings.dat", "$Local\NVIDIA\file.txt", "$Root\LocalLow\NVIDIA\other.txt", "$Root\LocalLow\NVIDIA\PerDriverVersion\other.txt", "$Local\NVIDIA Corporation\other.txt", "$Local\AMD\DxCache\a.bin", "$Local\Other\a.txt"
     }
     'Clean AMD and Win Shaders.bat' = @{
         Vendor = 'AMD'
         Caches = "$Local\AMD\DxCache", "$Root\LocalLow\AMD\DxCache", "$Local\AMD\DxcCache", "$Local\AMD\DX9Cache", "$Local\AMD\VkCache", "$Local\AMD\GLCache", "$Local\AMD\OglCache", "$Local\D3DSCache"
-        Keep   = "$Local\AMD\CN\settings.dat", "$Local\AMD\file.txt", "$Local\NVIDIA\DXCache\a.bin", "$Local\Other\a.txt"
+        Keep   = "$Local\AMD\CN\settings.dat", "$Local\AMD\file.txt", "$Root\LocalLow\AMD\other.txt", "$Local\NVIDIA\DXCache\a.bin", "$Local\Other\a.txt"
     }
 }
 
@@ -35,6 +35,7 @@ foreach ($Bat in $Scripts.Keys) {
     Write-Host 'Quiet run clears the named caches, and nothing else'
     Reset-Folders $info
     Set-ItemProperty -LiteralPath "$($info.Caches[0])\a.bin" IsReadOnly $true
+    (Get-Item -LiteralPath "$($info.Caches[1])\sub folder").Attributes = 'Directory, Hidden, System'
     $r = Invoke-Bat $Bat '/quiet'
     Check 'exit code 0' ($r.Code -eq 0)
     Check 'all caches are empty' ((Count-Files $info.Caches) -eq 0)
@@ -58,6 +59,15 @@ foreach ($Bat in $Scripts.Keys) {
     Check 'exit code 1' ($r.Code -eq 1)
     Check 'reports 1 of 2 left' ($r.Text -match "In use\s+$($info.Vendor) DirectX cache, 1 of 2")
     Check 'the rest is cleared' ((Count-Files $info.Caches) -eq 1)
+
+    Write-Host 'Missing permission is reported as failed'
+    Reset-Folders $info
+    icacls $info.Caches[0] /deny '*S-1-1-0:(OI)(CI)(WD,AD,DE,DC)' | Out-Null
+    $r = Invoke-Bat $Bat '/quiet'
+    icacls $info.Caches[0] /remove:d '*S-1-1-0' | Out-Null
+    Check 'exit code 1' ($r.Code -eq 1)
+    Check 'reported as failed' ($r.Text -match "Failed\s+$($info.Vendor) DirectX cache, 2 of 2")
+    Check 'the rest is cleared' ((Count-Files $info.Caches) -eq 2)
 
     Write-Host 'Normal run asks first'
     Reset-Folders $info

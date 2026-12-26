@@ -13,15 +13,19 @@ function Check($What, $Ok) {
 
 # Runs a script the way another program would. Returns its output and exit code.
 # Each entry of $Keys is typed separately, because "set /p" swallows everything that is waiting.
-function Invoke-Bat($Name, $Arguments = '', [string[]]$Keys = @()) {
-    $info = [Diagnostics.ProcessStartInfo]::new("$env:SystemRoot\System32\cmd.exe")
+# A script block in $Keys is run at that point instead.
+function Invoke-Bat($Name, $Arguments = '', [object[]]$Keys = @()) {
+    $info = [Diagnostics.ProcessStartInfo]::new($env:ComSpec)
     $info.Arguments = "/d /s /c `"`"$Repo\$Name`" $Arguments`""
     $info.UseShellExecute = $false
     $info.RedirectStandardInput = $true
     $info.RedirectStandardOutput = $true
     $process = [Diagnostics.Process]::Start($info)
     $output = $process.StandardOutput.ReadToEndAsync()
-    foreach ($key in $Keys) { Start-Sleep -Milliseconds 1500; $process.StandardInput.Write($key); $process.StandardInput.Flush() }
+    foreach ($key in $Keys) { 
+        Start-Sleep -Milliseconds 1500
+        if ($key -is [scriptblock]) { & $key } else { $process.StandardInput.Write($key); $process.StandardInput.Flush() }
+    }
     $process.StandardInput.Close()
     if (-not $process.WaitForExit(60000)) { $process.Kill($true); throw "$Name did not finish" }
     Write-Host ($output.Result -replace '(?m)^', '    | ')
@@ -30,6 +34,13 @@ function Invoke-Bat($Name, $Arguments = '', [string[]]$Keys = @()) {
 
 function New-Files([string[]]$Paths) {
     foreach ($path in $Paths) { New-Item -ItemType File -Force -Path $path | Out-Null }
+}
+
+# Runs a block with a SystemRoot that has no System32, so that no Windows tool is found.
+function Use-EmptyWindows([scriptblock]$Block) {
+    $real = $env:SystemRoot
+    $env:SystemRoot = "$env:RUNNER_TEMP\no-windows"
+    try { & $Block } finally { $env:SystemRoot = $real }
 }
 
 function Test-FileFormat($Name) {

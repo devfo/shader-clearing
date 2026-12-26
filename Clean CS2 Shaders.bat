@@ -29,6 +29,7 @@ if not defined QUIET echo.
 
 call :check_running
 if defined RUNNING goto still_running
+if not defined CHECKED goto check_failed
 
 call :find_game
 if defined GAME goto game_found
@@ -38,7 +39,11 @@ if not defined GAME goto cancelled
 :game_found
 
 REM Steam keeps the cache in the library of the game. Older ones can be left in the Steam folder.
-for %%P in ("%GAME%\..\..\shadercache\730") do set "CACHE=%%~fP"
+REM Only a game folder inside steamapps\common belongs to a library. A copy elsewhere has no cache.
+set "CACHE="
+for %%P in ("%GAME%\..") do set "PARENT=%%~nxP"
+for %%P in ("%GAME%\..\..") do set "PARENT=%%~nxP\%PARENT%"
+if /i "%PARENT%"=="steamapps\common" for %%P in ("%GAME%\..\..\shadercache\730") do set "CACHE=%%~fP"
 set "CACHE2="
 if defined STEAMDIR set "CACHE2=%STEAMDIR%\steamapps\shadercache\730"
 if /i "%CACHE2%"=="%CACHE%" set "CACHE2="
@@ -48,7 +53,7 @@ if defined QUIET goto start
 echo This will clear:
 for %%P in ("%GAME%") do echo   - shaders_* files in %%~P\game\csgo
 for %%P in ("%GAME%") do echo   - shaders_* files in %%~P\game\core
-for %%P in ("%CACHE%") do echo   - everything in %%~P
+if defined CACHE for %%P in ("%CACHE%") do echo   - everything in %%~P
 if defined CACHE2 for %%P in ("%CACHE2%") do echo   - everything in %%~P
 echo.
 echo Please close CS2 first.
@@ -62,6 +67,7 @@ echo.
 REM CS2 may have been started while the prompt was open.
 call :check_running
 if defined RUNNING goto still_running
+if not defined CHECKED goto check_failed
 
 :start
 set "NAME=CS2 shader files (csgo)"
@@ -72,7 +78,7 @@ set "TARGET=%GAME%\game\core"
 call :clean_game_folder
 set "NAME=Steam shader cache for CS2"
 set "TARGET=%CACHE%"
-call :clean_cache
+if defined CACHE call :clean_cache
 set "NAME=Steam shader cache for CS2 (Steam folder)"
 set "TARGET=%CACHE2%"
 if defined CACHE2 call :clean_cache
@@ -104,6 +110,11 @@ echo Please close CS2 and run this script again.
 set "RC=2"
 goto finish
 
+:check_failed
+echo Windows could not tell whether CS2 is running, so nothing was deleted.
+set "RC=5"
+goto finish
+
 :not_found
 echo CS2 was not found through Steam, so nothing was deleted.
 set "RC=3"
@@ -129,9 +140,14 @@ exit /b %RC%
 
 REM ---- Helpers ----
 
+REM The full list contains tasklist itself. If that is missing, the check did not work.
 :check_running
 set "RUNNING="
-for /f "tokens=1 delims=," %%P in ('%SYS%\tasklist.exe /fi "imagename eq cs2.exe" /fo csv /nh 2^>nul') do if /i "%%~P"=="cs2.exe" set "RUNNING=1"
+set "CHECKED="
+for /f "tokens=1 delims=," %%P in ('%SYS%\tasklist.exe /fo csv /nh 2^>nul') do (
+    if /i "%%~P"=="tasklist.exe" set "CHECKED=1"
+    if /i "%%~P"=="cs2.exe" set "RUNNING=1"
+)
 exit /b 0
 
 REM Sets GAME to the CS2 folder and STEAMDIR to the Steam folder, if they can be found.
@@ -227,6 +243,8 @@ call :count_all_files
 set "BEFORE=%COUNT%"
 if "%BEFORE%"=="0" goto report_missing
 del /f /q /a "%TARGET%\*" >nul 2>&1
+REM "for /d" skips hidden folders, so make them visible first.
+"%SYS%\attrib.exe" -h -s "%TARGET%\*" /d >nul 2>&1
 for /d %%D in ("%TARGET%\*") do rd /s /q "%%D" >nul 2>&1
 call :count_all_files
 goto report

@@ -41,8 +41,8 @@ Start a script with `/quiet` to skip all questions, for example `"Clean CS2 Shad
 | Code | Meaning |
 | --- | --- |
 | 0 | Finished, nothing left behind |
-| 1 | Finished, but some files were in use or could not be deleted |
+| 1 | Finished, but some files were in use or could not be deleted, or Disk Cleanup was still running after 10 minutes |
 | 2 | Not started, CS2 is running |
 | 3 | Not started, CS2 was not found |
-| 4 | Not started, Disk Cleanup preset 99 is not set up |
+| 4 | Not started, Disk Cleanup preset 99 does not hold exactly "DirectX Shader Cache" |
 | 5 | Not started for another reason, such as an unknown argument |

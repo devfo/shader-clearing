@@ -33,6 +33,7 @@ Write-Host 'Quiet run clears everything it names, and nothing else'
 Reset-Game
 Set-ItemProperty -LiteralPath $Shaders[1] IsReadOnly $true
 (Get-Item -LiteralPath $Shaders[2]).Attributes = 'Hidden'
+(Get-Item -LiteralPath "$Cache\fozpipelinesv6").Attributes = 'Directory, Hidden, System'
 $r = Invoke-Bat $Bat '/quiet'
 Check 'exit code 0' ($r.Code -eq 0)
 Check 'shader files are gone' ((Count-Left $Shaders) -eq 0)
@@ -60,6 +61,21 @@ $i = Invoke-Bat $Bat '' 'x'
 Check 'exit code 2 with prompts' ($i.Code -eq 2 -and $i.Text -match 'close CS2 and run this script again')
 Check 'nothing deleted' ((Count-Left $Shaders) -eq 3 -and (Count-Cache) -eq 3)
 Stop-Process -Id $cs2.Id; $cs2.WaitForExit()
+
+Write-Host 'Refuses when CS2 is started while the prompt is open'
+Reset-Game
+Copy-Item "$env:SystemRoot\System32\PING.EXE" "$Root\cs2.exe"
+$start = { $script:cs2 = Start-Process "$Root\cs2.exe" '-n 100 127.0.0.1' -PassThru -WindowStyle Hidden; Start-Sleep 1 }
+$r = Invoke-Bat $Bat '' $start, 'x', 'x'
+Check 'the prompt was shown first' ($r.Text -match 'Press any key to start')
+Check 'exit code 2' ($r.Code -eq 2)
+Check 'nothing deleted' ((Count-Left $Shaders) -eq 3 -and (Count-Cache) -eq 3)
+Stop-Process -Id $cs2.Id; $cs2.WaitForExit()
+
+Write-Host 'Refuses when Windows cannot list the running programs'
+$r = Use-EmptyWindows { Invoke-Bat $Bat '/quiet' }
+Check 'exit code 5' ($r.Code -eq 5 -and $r.Text -match 'could not tell whether CS2 is running')
+Check 'nothing deleted' ((Count-Left $Shaders) -eq 3 -and (Count-Cache) -eq 3)
 
 Write-Host 'Locked files are reported as in use'
 Reset-Game
@@ -98,6 +114,29 @@ Check 'chosen folder is cleared' ((Count-Left "$plain\game\csgo\shaders_a", "$pl
 Check 'other installation is untouched' ((Count-Left $Shaders) -eq 3)
 $r = Invoke-Bat $Bat '' "`r`n", 'x'
 Check 'Enter cancels with exit code 5' ($r.Code -eq 5 -and (Count-Left $Shaders) -eq 3)
+
+Write-Host 'A game folder outside a Steam library has no Steam cache of its own'
+$copy = "$Root\My Games\CS2"
+$foreign = "$Root\shadercache\730\not-ours.bin"
+New-Files "$copy\game\csgo\shaders_a", "$copy\game\core\shaders_b", $foreign
+$r = Invoke-Bat $Bat '' "$copy`r`n", 'xNx'
+Check 'exit code 0' ($r.Code -eq 0)
+Check 'game folder is cleared' ((Count-Left "$copy\game\csgo\shaders_a", "$copy\game\core\shaders_b") -eq 0)
+Check 'shadercache\730 two levels up is kept' (Test-Path -LiteralPath $foreign)
+Check 'and is not listed' ($r.Text -notmatch 'cs2\\shadercache')
+
+Write-Host 'Y asks Steam to check the files'
+Reset-Game
+$handler = 'HKCU:\Software\Classes\steam'
+New-Item -Force "$handler\shell\open\command" | Out-Null
+Set-ItemProperty $handler '(default)' 'URL:steam'
+Set-ItemProperty $handler 'URL Protocol' ''
+Set-ItemProperty "$handler\shell\open\command" '(default)' "`"$env:ComSpec`" /c echo %1>`"$env:RUNNER_TEMP\steam-link.txt`""
+$r = Invoke-Bat $Bat '' 'xYx'
+Start-Sleep 3
+Remove-Item $handler -Recurse
+Check 'exit code 0' ($r.Code -eq 0 -and $r.Text -match 'Steam was asked')
+Check 'opens the validate link for CS2' ((Get-Content "$env:RUNNER_TEMP\steam-link.txt" -ErrorAction Ignore) -match 'steam://validate/730')
 
 Write-Host 'Normal run lists the targets and asks first'
 Reset-Game
