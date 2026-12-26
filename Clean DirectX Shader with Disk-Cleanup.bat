@@ -8,6 +8,7 @@ REM /quiet  no prompts, for use by other programs
 REM Exit codes: 0 Disk Cleanup has finished, 4 preset 99 is missing, 5 not started
 
 set "SYS=%SystemRoot%\System32"
+set "POWERSHELL=%SYS%\WindowsPowerShell\v1.0\powershell.exe"
 set "PRESETS=HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches"
 set "QUIET="
 set "RC=0"
@@ -48,9 +49,15 @@ echo.
 echo Disk Cleanup is running. This can take a few minutes.
 
 :start
-start "" /wait "%SYS%\cleanmgr.exe" /sagerun:99
-echo.
+call :run_cleanup
+if errorlevel 1 goto not_started
+if not defined QUIET echo.
 echo Disk Cleanup has finished.
+goto finish
+
+:not_started
+echo Disk Cleanup could not be started, so nothing was deleted.
+set "RC=5"
 goto finish
 
 :no_cleanmgr
@@ -77,6 +84,16 @@ exit /b %RC%
 
 
 REM ---- Helpers ----
+
+REM Starts Disk Cleanup and waits until it has ended.
+REM Windows has a fault: Disk Cleanup can stay open when it is done, until the mouse moves over it.
+REM Sending its window an empty message every two seconds has the same effect.
+:run_cleanup
+set "PS=try { $p = Start-Process -FilePath $env:SystemRoot\System32\cleanmgr.exe -ArgumentList '/sagerun:99' -PassThru -ErrorAction Stop } catch { exit 1 };"
+set "PS=%PS% try { Add-Type -Namespace Cleaner -Name Window -ErrorAction Stop -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);' } catch { };"
+set "PS=%PS% while (-not $p.WaitForExit(2000)) { $p.Refresh(); try { [void][Cleaner.Window]::PostMessage($p.MainWindowHandle, 0, [IntPtr]::Zero, [IntPtr]::Zero) } catch { } };"
+"%POWERSHELL%" -NoProfile -Command "%PS% exit 0" >nul 2>&1 <nul
+exit /b %ERRORLEVEL%
 
 REM Sets PRESET if at least one item is ticked in preset 99 (value 2).
 :check_preset
@@ -110,7 +127,7 @@ echo.
 echo Press any key to open the window, or close this window to cancel.
 pause >nul
 echo.
-"%SYS%\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Start-Process -FilePath $env:SystemRoot\System32\cleanmgr.exe -ArgumentList '/sageset:99' -Verb RunAs -Wait" >nul 2>&1
+"%POWERSHELL%" -NoProfile -Command "Start-Process -FilePath $env:SystemRoot\System32\cleanmgr.exe -ArgumentList '/sageset:99' -Verb RunAs -Wait" >nul 2>&1 <nul
 call :check_preset
 if defined PRESET exit /b 0
 echo When you have clicked OK in that window, press any key here.

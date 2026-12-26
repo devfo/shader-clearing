@@ -22,7 +22,10 @@ Check 'exit code 4' ($r.Code -eq 4)
 Write-Host 'With preset 99'
 $item = "$Presets\D3D Shader Cache"
 New-ItemProperty $item -Name StateFlags0099 -Value 2 -PropertyType DWord -Force | Out-Null
+$cached = "$env:LOCALAPPDATA\D3DSCache\e8010882af4f153f\F4EB2D6C-ED2B-4BDD-AD9D-F913287E6768.val"
+New-Files $cached
 $r = Invoke-Bat $Bat '' 'xx'
+Write-Host "Fake DirectX cache file was removed: $(-not (Test-Path $cached))"
 Check 'exit code 0' ($r.Code -eq 0)
 Check 'lists only the ticked item' ($r.Text -match "will clear these items:\r\n  - D3D Shader Cache\r\n\r\n")
 Check 'says that Disk Cleanup has finished' ($r.Text -match 'Disk Cleanup has finished')
